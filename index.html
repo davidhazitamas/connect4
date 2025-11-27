@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="UTF-8" />
+  <title>Felülről beledobálós malomjáték (Connect 4)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #4a8dff, #001a4f);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+        sans-serif;
+      color: #fdfdfd;
+    }
+
+    .game {
+      text-align: center;
+      padding: 20px 24px 28px;
+      background: rgba(0, 0, 40, 0.35);
+      border-radius: 24px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+    }
+
+    h1 {
+      margin-top: 0;
+      margin-bottom: 8px;
+      font-size: 1.6rem;
+      letter-spacing: 0.03em;
+    }
+
+    #status {
+      margin-bottom: 14px;
+      font-size: 1rem;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(7, 72px);
+      grid-template-rows: repeat(6, 72px);
+      gap: 10px;
+      padding: 18px;
+      border-radius: 28px;
+      background: #0048d6;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.7),
+        inset 0 0 15px rgba(0, 0, 0, 0.6);
+      margin: 0 auto 18px;
+    }
+
+    .cell {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: #f5f7ff;
+      box-shadow: inset 0 0 0 10px rgba(0, 0, 0, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.15s ease, box-shadow 0.15s ease,
+        background 0.15s ease;
+    }
+
+    .cell:hover {
+      transform: translateY(-2px) scale(1.04);
+      box-shadow: inset 0 0 0 10px rgba(0, 0, 0, 0.4),
+        0 0 8px rgba(255, 255, 255, 0.5);
+    }
+
+    .cell.red {
+      background: radial-gradient(circle at 30% 30%, #ffe0e0, #ff0000);
+      box-shadow: 0 6px 10px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 6px rgba(255, 255, 255, 0.25);
+    }
+
+    .cell.yellow {
+      background: radial-gradient(circle at 30% 30%, #fff7c2, #ffd400);
+      box-shadow: 0 6px 10px rgba(0, 0, 0, 0.7),
+        inset 0 0 0 6px rgba(255, 255, 255, 0.25);
+    }
+
+    .cell.win {
+      box-shadow: 0 0 0 5px #ffffff, 0 0 16px rgba(255, 255, 255, 0.95),
+        inset 0 0 0 6px rgba(0, 0, 0, 0.25);
+      transform: scale(1.08);
+    }
+
+    button {
+      border: none;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      cursor: pointer;
+      background: #ffd400;
+      color: #10101a;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.6);
+      transition: transform 0.12s ease, box-shadow 0.12s ease,
+        background 0.12s ease;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 10px 18px rgba(0, 0, 0, 0.7);
+      background: #ffe457;
+    }
+
+    button:active {
+      transform: translateY(1px);
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.7);
+    }
+  </style>
+</head>
+<body>
+  <div class="game">
+    <h1>Felülről beledobálós malomjáték</h1>
+    <div id="status"></div>
+
+    <div id="board"></div>
+
+    <button id="reset">Új játék</button>
+  </div>
+
+  <script>
+    // Alap beállítások
+    const ROWS = 6;
+    const COLS = 7;
+
+    function createEmptyBoard() {
+      return Array.from({ length: ROWS }, () => Array(COLS).fill(0));
+    }
+
+    let board = createEmptyBoard(); // 0 = üres, 1 = piros, 2 = sárga
+    let currentPlayer = 1;
+    let isGameOver = false;
+
+    const boardEl = document.getElementById("board");
+    const statusEl = document.getElementById("status");
+    const resetBtn = document.getElementById("reset");
+
+    // Tábla kirajzolása
+    function buildBoard() {
+      boardEl.innerHTML = "";
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          cell.dataset.row = r;
+          cell.dataset.col = c;
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function showNextPlayer() {
+      setStatus((currentPlayer === 1 ? "Piros" : "Sárga") + " játékos következik.");
+    }
+
+    function inBounds(r, c) {
+      return r >= 0 && r < ROWS && c >= 0 && c < COLS;
+    }
+
+    function highlight(line) {
+      for (const pos of line) {
+        const cell = document.querySelector(
+          `.cell[data-row="${pos.row}"][data-col="${pos.col}"]`
+        );
+        if (cell) cell.classList.add("win");
+      }
+    }
+
+    // Nyerés ellenőrzése az utolsó lépés körül
+    function checkWin(row, col) {
+      const player = currentPlayer;
+      const directions = [
+        { dr: 0, dc: 1 }, // vízszintes
+        { dr: 1, dc: 0 }, // függőleges
+        { dr: 1, dc: 1 }, // átló /
+        { dr: 1, dc: -1 } // átló \
+      ];
+
+      for (const { dr, dc } of directions) {
+        const line = [{ row, col }];
+
+        // előre
+        let r = row + dr;
+        let c = col + dc;
+        while (inBounds(r, c) && board[r][c] === player) {
+          line.push({ row: r, col: c });
+          r += dr;
+          c += dc;
+        }
+
+        // vissza
+        r = row - dr;
+        c = col - dc;
+        while (inBounds(r, c) && board[r][c] === player) {
+          line.unshift({ row: r, col: c });
+          r -= dr;
+          c -= dc;
+        }
+
+        if (line.length >= 4) {
+          highlight(line);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isDraw() {
+      return board.every((row) => row.every((cell) => cell !== 0));
+    }
+
+    function placeDisc(row, col) {
+      board[row][col] = currentPlayer;
+
+      const cell = document.querySelector(
+        `.cell[data-row="${row}"][data-col="${col}"]`
+      );
+      if (!cell) return;
+
+      cell.classList.add(currentPlayer === 1 ? "red" : "yellow");
+
+      if (checkWin(row, col)) {
+        isGameOver = true;
+        setStatus(
+          "Nyert: " +
+            (currentPlayer === 1 ? "Piros" : "Sárga") +
+            "! Kattints az „Új játék” gombra a folytatáshoz."
+        );
+        return;
+      }
+
+      if (isDraw()) {
+        isGameOver = true;
+        setStatus("Döntetlen! A tábla megtelt.");
+        return;
+      }
+
+      currentPlayer = currentPlayer === 1 ? 2 : 1;
+      showNextPlayer();
+    }
+
+    // Oszlop kattintás kezelése
+    function handleBoardClick(event) {
+      if (isGameOver) return;
+
+      const cell = event.target.closest(".cell");
+      if (!cell) return;
+
+      const col = parseInt(cell.dataset.col, 10);
+      if (Number.isNaN(col)) return;
+
+      // Alulról felfelé megkeressük az első üres helyet
+      for (let row = ROWS - 1; row >= 0; row--) {
+        if (board[row][col] === 0) {
+          placeDisc(row, col);
+          return;
+        }
+      }
+
+      // Ha az oszlop tele
+      setStatus("Ez az oszlop tele van, válassz másikat!");
+    }
+
+    function resetGame() {
+      board = createEmptyBoard();
+      currentPlayer = 1;
+      isGameOver = false;
+      document
+        .querySelectorAll(".cell")
+        .forEach((cell) => (cell.className = "cell"));
+      showNextPlayer();
+    }
+
+    // Inicializálás
+    buildBoard();
+    showNextPlayer();
+
+    boardEl.addEventListener("click", handleBoardClick);
+    resetBtn.addEventListener("click", resetGame);
+  </script>
+</body>
+</html>
